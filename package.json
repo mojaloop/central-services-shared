@@ -74,7 +74,7 @@
     "@mojaloop/inter-scheme-proxy-cache-lib": "2.11.0",
     "@opentelemetry/api": "1.10.0",
     "async-retry": "1.3.3",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "clone": "2.1.2",
     "convict": "6.2.5",
     "fast-safe-stringify": "2.1.1",
@@ -90,9 +90,9 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@mojaloop/central-services-error-handling": "13.2.1",
+    "@mojaloop/central-services-error-handling": "13.2.2",
     "@mojaloop/central-services-logger": "12.0.1",
-    "@mojaloop/central-services-metrics": "12.8.9",
+    "@mojaloop/central-services-metrics": "12.8.10",
     "@mojaloop/event-sdk": "14.8.7",
     "@opentelemetry/auto-instrumentations-node": "^0.83.1",
     "@mojaloop/license-scanner-tool": "^1.1.3",
