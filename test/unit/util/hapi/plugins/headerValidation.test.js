@@ -34,6 +34,7 @@ const Hapi = require('@hapi/hapi')
 const ErrorHandling = require('@mojaloop/central-services-error-handling')
 
 const { plugin } = require('#src/util/hapi/plugins/headerValidation')
+const Participants = require('#src/util/participants')
 const { protocolVersionsMap } = require('#src/util/headerValidation/index')
 const { CLIENT_ID_HEADER, errorMessages } = require('#src/constants')
 const { Headers } = require('#src/enums/http')
@@ -45,12 +46,12 @@ const {
 
 const resource = 'participants'
 
-const init = async (needProxySourceValidation = false) => {
+const init = async (needProxySourceValidation = false, proxies = undefined) => {
   const server = await new Hapi.Server()
 
   await server.register([{
     plugin,
-    options: { needProxySourceValidation }
+    options: { needProxySourceValidation, ...(proxies && { proxies }) }
   }])
 
   // makes validation errors easier to inspect in server responses
@@ -368,7 +369,30 @@ Test('headerValidation plugin test', async (pluginTest) => {
   })
 
   pluginTest.test('validateProxySourceHeaders Tests -->', async vpshTests => {
-    const testServer = await init(true)
+    const proxies = { switchUrl: 'http://central-ledger', hubName: 'Hub', cacheConfig: { expiresIn: 1000, generateTimeout: 1000 } }
+    const hubParticipants = {
+      proxyAB: { name: 'proxyAB', isProxy: true, isActive: 1 },
+      proxyOff: { name: 'proxyOff', isProxy: true, isActive: 0 },
+      dfspA: { name: 'dfspA', isProxy: false, isActive: 1 },
+      dfspB: { name: 'dfspB', isProxy: false, isActive: 1 }
+    }
+    const readHub = async (switchUrl, name) => hubParticipants[name] ?? null
+    const participantsSandbox = Sinon.createSandbox()
+    const initializeCache = participantsSandbox.stub(Participants, 'initializeCache').resolves(true)
+    const getParticipant = participantsSandbox.stub(Participants, 'getParticipant').callsFake(readHub)
+
+    const testServer = await init(true, proxies)
+    const proxyRequest = (headers, server = testServer) => server.inject({ method: 'post', url: `/${resource}`, headers })
+    const refusedProxyHeader = (t, { statusCode, result }) => {
+      const fspiopCode = ErrorHandling.Enums.FSPIOPErrorCodes.VALIDATION_ERROR
+      t.is(statusCode, fspiopCode.httpStatusCode)
+      t.is(result?.apiErrorCode?.code, fspiopCode.code)
+      t.is(result?.message, errorMessages.INVALID_PROXY_HEADER)
+    }
+
+    vpshTests.test('should start the participants cache with the hub name', tryCatchEndTest(async t => {
+      t.true(initializeCache.calledWith(proxies.cacheConfig, Sinon.match({ hubName: 'Hub', hubNameRegex: Sinon.match.instanceOf(RegExp) })))
+    }))
 
     vpshTests.test('should throw error if xClientId does not match source-header', tryCatchEndTest(async t => {
       const fspiopCode = ErrorHandling.Enums.FSPIOPErrorCodes.VALIDATION_ERROR
@@ -416,15 +440,62 @@ Test('headerValidation plugin test', async (pluginTest) => {
       t.is(statusCode, 202)
     }))
 
-    vpshTests.test('should pass validation if xClientId equals proxy-header', tryCatchEndTest(async t => {
-      const proxy = 'proxyAB'
+    vpshTests.test('should pass validation for an active proxy speaking for a DFSP outside this hub', tryCatchEndTest(async t => {
+      getParticipant.resetHistory()
 
-      const { statusCode } = await testServer.inject({
-        method: 'get',
-        url: `/${resource}`,
-        headers: headersDto({ proxy, xClientId: proxy, source: 'source' })
-      })
+      const { statusCode } = await proxyRequest(headersDto({ proxy: 'proxyAB', xClientId: 'proxyAB', source: 'externalDfsp' }))
       t.is(statusCode, 202)
+      t.true(getParticipant.calledWith(proxies.switchUrl, 'proxyAB'), 'reads the caller')
+      t.true(getParticipant.calledWith(proxies.switchUrl, 'externalDfsp'), 'reads the source')
+    }))
+
+    vpshTests.test('should throw error if a participant that is not a proxy sends itself as proxy-header', tryCatchEndTest(async t => {
+      getParticipant.resetHistory()
+
+      refusedProxyHeader(t, await proxyRequest(headersDto({ proxy: 'dfspA', xClientId: 'dfspA', source: 'someName' })))
+      t.true(getParticipant.calledOnceWithExactly(proxies.switchUrl, 'dfspA'), 'reads only the caller')
+    }))
+
+    vpshTests.test('should not start the participants cache if needProxySourceValidation is false', tryCatchEndTest(async t => {
+      initializeCache.resetHistory()
+
+      await init(false, proxies)
+      t.true(initializeCache.notCalled)
+    }))
+
+    vpshTests.test('should throw error if a proxy names a DFSP of this hub as source-header', tryCatchEndTest(async t => {
+      refusedProxyHeader(t, await proxyRequest(headersDto({ proxy: 'proxyAB', xClientId: 'proxyAB', source: 'dfspB' })))
+    }))
+
+    vpshTests.test('should throw error if an inactive proxy sends proxy-header', tryCatchEndTest(async t => {
+      refusedProxyHeader(t, await proxyRequest(headersDto({ proxy: 'proxyOff', xClientId: 'proxyOff', source: 'externalDfsp' })))
+    }))
+
+    vpshTests.test('should throw error if proxy-header comes without source-header', tryCatchEndTest(async t => {
+      const headers = headersDto({ proxy: 'proxyAB', xClientId: 'proxyAB', source: 'externalDfsp' })
+      delete headers[Headers.FSPIOP.SOURCE]
+
+      refusedProxyHeader(t, await proxyRequest(headers))
+    }))
+
+    vpshTests.test('should throw error on proxy-header if no proxies are configured', tryCatchEndTest(async t => {
+      getParticipant.resetHistory()
+
+      refusedProxyHeader(t, await proxyRequest(headersDto({ proxy: 'proxyAB', xClientId: 'proxyAB', source: 'externalDfsp' }), await init(true)))
+      t.true(getParticipant.notCalled, 'reads no participants')
+    }))
+
+    vpshTests.test('should refuse proxy-header if the participants cannot be read', tryCatchEndTest(async t => {
+      const fspiopCode = ErrorHandling.Enums.FSPIOPErrorCodes.SERVER_ERROR
+      getParticipant.rejects(ErrorHandling.Factory.createFSPIOPError(fspiopCode, 'switch is unavailable'))
+
+      try {
+        const { statusCode, result } = await proxyRequest(headersDto({ proxy: 'proxyAB', xClientId: 'proxyAB', source: 'externalDfsp' }))
+        t.is(statusCode, fspiopCode.httpStatusCode)
+        t.is(result?.apiErrorCode?.code, fspiopCode.code)
+      } finally {
+        getParticipant.callsFake(readHub)
+      }
     }))
 
     vpshTests.test('should throw error if proxy-header equals source-header', tryCatchEndTest(async t => {
@@ -451,6 +522,11 @@ Test('headerValidation plugin test', async (pluginTest) => {
       })
       t.is(statusCode, 202)
     }))
+
+    vpshTests.test('restore the participants stubs', t => {
+      participantsSandbox.restore()
+      t.end()
+    })
 
     vpshTests.end()
   })

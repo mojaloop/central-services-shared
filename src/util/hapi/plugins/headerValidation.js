@@ -12,8 +12,10 @@ const DateExtension = require('@hapi/joi-date')
 const { API_TYPES, MAX_CONTENT_LENGTH, CLIENT_ID_HEADER, errorMessages } = require('../../../constants')
 const { Headers } = require('../../../enums/http')
 const { logger } = require('../../../logger')
+const Participants = require('../../participants')
 const {
   checkApiType,
+  getHubNameRegex,
   parseAcceptHeader,
   parseContentTypeHeader,
   protocolVersions,
@@ -57,20 +59,31 @@ const defaultProtocolVersions = [
  *                       elsewhere in this module
  * @param {[string]} resources - the API resources you wish to be validated. See
  *                       defaultProtocolResources for an example.
+ * @param {{ switchUrl: string, hubName: string, cacheConfig: object }} proxies - where the
+ *                       switch's participants are read, to check that an FSPIOP-Proxy caller
+ *                       is an active proxy speaking for a DFSP outside this hub. Without it,
+ *                       FSPIOP-Proxy is refused.
  */
 
 const plugin = {
   name: 'fspiop-api-protocol-version-header-validator',
-  register: function (server, /* options: */ {
+  register: async function (server, /* options: */ {
     resources = defaultProtocolResources,
     supportedProtocolContentVersions = defaultProtocolVersions,
     supportedProtocolAcceptVersions = defaultProtocolVersions,
     apiType = API_TYPES.fspiop,
-    needProxySourceValidation = NEED_VALIDATION
+    needProxySourceValidation = NEED_VALIDATION,
+    proxies
   }) {
     checkApiType(apiType)
+    if (needProxySourceValidation && proxies) {
+      await Participants.initializeCache(proxies.cacheConfig, {
+        hubName: proxies.hubName,
+        hubNameRegex: getHubNameRegex(proxies.hubName)
+      })
+    }
 
-    server.ext('onPostAuth', (request, h) => {
+    server.ext('onPostAuth', async (request, h) => {
       // First, extract the resource type from the path
       const resource = request.path.replace(/^\//, '').split('/')[0]
 
@@ -79,7 +92,7 @@ const plugin = {
         return h.continue
       }
 
-      if (needProxySourceValidation) validateProxySourceHeaders(request.headers)
+      if (needProxySourceValidation) await validateProxySourceHeaders(request.headers, proxies?.switchUrl)
 
       // Require accept header for request-initiating methods (GET, POST, DELETE)
       // per FSPIOP API spec. PUT/PATCH callbacks do not require Accept.
@@ -148,8 +161,19 @@ const plugin = {
   }
 }
 
-/* istanbul ignore next */
-const validateProxySourceHeaders = (headers = {}) => {
+const refuse = (errMessage, details) => {
+  logger.error(errMessage, details)
+  throw createFSPIOPError(Enums.FSPIOPErrorCodes.VALIDATION_ERROR, errMessage)
+}
+
+const isProxyForOutsideDfsp = async (switchUrl, { proxy, clientId, source }) => {
+  if (!switchUrl || !source || proxy !== clientId || proxy === source) return false
+  const caller = await Participants.getParticipant(switchUrl, clientId)
+  if (!(caller?.isProxy && caller.isActive)) return false
+  return (await Participants.getParticipant(switchUrl, source)) === null
+}
+
+const validateProxySourceHeaders = async (headers, switchUrl) => {
   const proxy = headers[Headers.FSPIOP.PROXY]
   const source = headers[Headers.FSPIOP.SOURCE]
   const clientId = headers[CLIENT_ID_HEADER]
@@ -160,16 +184,13 @@ const validateProxySourceHeaders = (headers = {}) => {
     return
   }
 
-  if (proxy && (proxy !== clientId || proxy === source)) {
-    const errMessage = errorMessages.INVALID_PROXY_HEADER
-    logger.error(errMessage, { clientId, proxy, source })
-    throw createFSPIOPError(Enums.FSPIOPErrorCodes.VALIDATION_ERROR, errMessage)
+  if (!proxy) {
+    if (source !== clientId) refuse(errorMessages.INVALID_SOURCE_HEADER, { clientId, source })
+    return
   }
 
-  if (!proxy && source !== clientId) {
-    const errMessage = errorMessages.INVALID_SOURCE_HEADER
-    logger.error(errMessage, { clientId, source })
-    throw createFSPIOPError(Enums.FSPIOPErrorCodes.VALIDATION_ERROR, errMessage)
+  if (!(await isProxyForOutsideDfsp(switchUrl, { proxy, clientId, source }))) {
+    refuse(errorMessages.INVALID_PROXY_HEADER, { clientId, proxy, source })
   }
 }
 
