@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [20.0.1](https://github.com/mojaloop/central-services-shared/compare/v20.0.0...v20.0.1) (2026-12-04)
+
+
+### Chore
+
+* **deps:** update dependencies, apply security patches and move to Node 26 ([#544](https://github.com/mojaloop/central-services-shared/issues/544)) ([0e7346d](https://github.com/mojaloop/central-services-shared/commit/0e7346ddcdc5c39f0404eb221b6ab40507df2cdf))
+
 ## [20.0.0](https://github.com/mojaloop/central-services-shared/compare/v19.0.1...v20.0.0) (2026-11-27)
 
 
