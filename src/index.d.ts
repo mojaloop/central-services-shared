@@ -862,9 +862,15 @@ declare namespace CentralServicesShared {
             resources: ProtocolResources,
             supportedProtocolContentVersions: ProtocolVersions,
             supportedProtocolAcceptVersions: ProtocolVersions,
-            apiType: ApiTypeValues
+            apiType: ApiTypeValues,
+            needProxySourceValidation?: boolean,
+            proxies?: {
+              switchUrl: string,
+              hubName: string,
+              cacheConfig: object
+            }
           }
-        ) => void
+        ) => Promise<void>
       },
       errorMessages: Record<string, string>,
       defaultProtocolResources: ProtocolResources
