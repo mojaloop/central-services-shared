@@ -100,7 +100,7 @@
     "ajv": "8.20.0",
     "ajv-formats": "^3.0.1",
     "ajv-keywords": "^5.1.0",
-    "audit-ci": "7.1.0",
+    "audit-ci": "7.1.1",
     "base64url": "3.0.1",
     "chance": "1.1.13",
     "npm-check-updates": "23.1.1",
@@ -119,15 +119,15 @@
     "tapes": "4.1.0"
   },
   "overrides": {
-    "glob@>=9": "14.0.6",
-    "minimatch@>=7": "11.0.9",
+    "glob@>=9": "14.0.9",
+    "minimatch@>=7": "11.0.12",
     "replace": {
       "minimatch": "3.1.5"
     },
     "tap-out": {
       "trim": "0.0.3"
     },
-    "cross-spawn": "7.1.0"
+    "cross-spawn": "7.1.2"
   },
   "allowScripts": {
     "pre-commit": true,
