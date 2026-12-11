@@ -4,5 +4,11 @@
   // Only use one of ["low": true, "moderate": true, "high": true, "critical": true]
   "moderate": true,
   "allowlist": [ // NOTE: Please add as much information as possible to any items added to the allowList
+    // GHSA-c6wh-w8c3-cv3g (glob <=14.0.5, moderate): fixed only in glob 14.0.6. Dev/test-only copies remain
+    // in majors that have no patched release: glob 7.2.3 via standard > eslint 8 > file-entry-cache >
+    // flat-cache 3 > rimraf 3 (asks for ^7.1.3) and via tape 5.11.0 (asks for ^7.2.3), and glob 6.0.4 via
+    // tapes 4.1.0 (asks for ^6.0.3). Forcing glob 14 onto them would cross majors. None ship in the package.
+    // Remove once standard, tape and tapes move to a patched glob.
+    "GHSA-c6wh-w8c3-cv3g"
   ]
 }
