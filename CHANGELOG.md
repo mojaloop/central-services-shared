@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [21.0.0](https://github.com/mojaloop/central-services-shared/compare/v20.0.1...v21.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* only a proxy may send FSPIOP-Proxy (#545)
+
+### Bug Fixes
+
+* only a proxy may send FSPIOP-Proxy ([#545](https://github.com/mojaloop/central-services-shared/issues/545)) ([08376ee](https://github.com/mojaloop/central-services-shared/commit/08376eeffb7e72b0bafe15dde2c15e323c3982dd))
+* **security:** patch cross-spawn and glob advisories to unblock the release ([#546](https://github.com/mojaloop/central-services-shared/issues/546)) ([a4aca29](https://github.com/mojaloop/central-services-shared/commit/a4aca291c41369cb8e3d2ba5cb66311d62b5dd67)), closes [#545](https://github.com/mojaloop/central-services-shared/issues/545)
+
 ### [20.0.1](https://github.com/mojaloop/central-services-shared/compare/v20.0.0...v20.0.1) (2026-12-04)
 
 
